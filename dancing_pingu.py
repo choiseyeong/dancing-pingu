@@ -4,7 +4,7 @@ dancing_pingu.py
 Chessboard AR: image/pingu.gif 를 체스판 위 고정 위치에 춤추는 것처럼 오버레이.
 
 Pipeline
-  1. Camera calibration  (calibration_wideangle_ex2.json 없으면 자동 실행)
+  1. Camera calibration  (calibration_wideangle_chessboard.json 없으면 자동 실행)
   2. 왜곡 보정 맵 precompute → 매 프레임 undistort
   3. 체스판 코너 검출 (full-res + half-res fallback) + solvePnP → rvec, tvec
   4. 3D 빌보드 코너를 projectPoints 로 투영 (planar homography)
@@ -113,7 +113,7 @@ def calibrate_camera(video_path, board_size=(7, 5), square_size=0.025,
     }
 
 # ─────────────────────────── Configuration ───────────────────────────────────
-VIDEO_PATH   = "video/wideangle_chessboard2.mp4"
+VIDEO_PATH   = "video/wideangle_chessboard.mp4"
 GIF_PATH     = "image/pingu.gif"
 IGLOO_PATH   = "image/igloo.png"
 CALIB_JSON   = "result/calibration_wideangle_ex.json"
