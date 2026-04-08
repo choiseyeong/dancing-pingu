@@ -113,10 +113,11 @@ def calibrate_camera(video_path, board_size=(7, 5), square_size=0.025,
     }
 
 # ─────────────────────────── Configuration ───────────────────────────────────
-VIDEO_PATH  = "video/wideangle_chessboard2.mp4"
-GIF_PATH    = "image/pingu.gif"
-CALIB_JSON  = "result/calibration_wideangle_ex.json"
-OUTPUT_PATH = "result/output_dancing_pingu.mp4"
+VIDEO_PATH   = "video/wideangle_chessboard2.mp4"
+GIF_PATH     = "image/pingu.gif"
+IGLOO_PATH   = "image/igloo.png"
+CALIB_JSON   = "result/calibration_wideangle_ex.json"
+OUTPUT_PATH  = "result/output_dancing_pingu.mp4"
 
 BOARD_SIZE  = (7, 5)    # 내부 코너 수 (cols × rows)  ← 보드에 맞게 조정
 SQUARE_SIZE = 0.025     # 한 칸 크기 (미터)
@@ -127,6 +128,12 @@ PINGU_CX = 3.0 * SQUARE_SIZE   # 빌보드 중심 x
 PINGU_CY = 3.0 * SQUARE_SIZE   # 빌보드 중심 y
 PINGU_W  = 2.5 * SQUARE_SIZE   # 빌보드 가로
 PINGU_H  = 5.0 * SQUARE_SIZE   # 빌보드 세로 (서 있는 높이)
+
+# 이글루 배경 벽 설정 — 체스판 y=0 끝에 수직으로 세움
+IGLOO_X0 = -1.0 * SQUARE_SIZE           # 벽 시작 x (보드 왼쪽 1칸 밖)
+IGLOO_X1 =  7.0 * SQUARE_SIZE           # 벽 끝 x   (보드 오른쪽 1칸 밖) → 총 8칸
+IGLOO_Y  = 0.0                          # 보드 위쪽 끝 (y=0 에지)
+IGLOO_H  = 6.0 * SQUARE_SIZE            # 벽 높이
 
 # 체스판 미검출 시 마지막 포즈 유지할 최대 검출시도 실패 횟수
 MAX_POSE_AGE = 9999
@@ -249,6 +256,70 @@ def overlay_pingu(frame: np.ndarray,
     return result.astype(np.uint8)
 
 
+def load_image_rgba(path: str) -> np.ndarray:
+    """PNG/JPG를 RGBA ndarray로 로드. 알파채널 없으면 불투명 알파 추가."""
+    img = cv2.imread(path, cv2.IMREAD_UNCHANGED)
+    if img is None:
+        raise FileNotFoundError(f"이미지를 열 수 없습니다: {path}")
+    if img.ndim == 2:
+        img = cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
+    if img.shape[2] == 3:
+        img = cv2.cvtColor(img, cv2.COLOR_BGR2BGRA)
+        img[:, :, 3] = 255
+    img = cv2.cvtColor(img, cv2.COLOR_BGRA2RGBA)
+    return img
+
+
+def overlay_wall(frame: np.ndarray,
+                 img_rgba: np.ndarray,
+                 K: np.ndarray,
+                 rvec: np.ndarray,
+                 tvec: np.ndarray,
+                 x0: float, x1: float,
+                 y: float, height: float) -> np.ndarray:
+    """img_rgba 를 체스판 y=y 에지에 수직 배경 벽으로 합성."""
+    world_pts = np.array([
+        [x0, y,  0      ],   # bottom-left
+        [x1, y,  0      ],   # bottom-right
+        [x1, y, -height ],   # top-right
+        [x0, y, -height ],   # top-left
+    ], dtype=np.float64)
+
+    R, _ = cv2.Rodrigues(rvec)
+    cam_pts = (R @ world_pts.T + tvec).T
+    if np.any(cam_pts[:, 2] <= 0):
+        return frame
+
+    img_pts, _ = cv2.projectPoints(world_pts, rvec, tvec, K, None)
+    img_pts = img_pts.reshape(-1, 2).astype(np.float32)
+
+    fh, fw = frame.shape[:2]
+    if not np.all((img_pts[:, 0] > -fw) & (img_pts[:, 0] < 2 * fw) &
+                  (img_pts[:, 1] > -fh) & (img_pts[:, 1] < 2 * fh)):
+        return frame
+
+    ih, iw = img_rgba.shape[:2]
+    src_pts = np.array([
+        [0,  ih],
+        [iw, ih],
+        [iw,  0],
+        [0,   0],
+    ], dtype=np.float32)
+
+    M = cv2.getPerspectiveTransform(src_pts, img_pts)
+    warped = cv2.warpPerspective(
+        img_rgba, M, (fw, fh),
+        flags=cv2.INTER_LINEAR,
+        borderMode=cv2.BORDER_CONSTANT,
+        borderValue=(0, 0, 0, 0),
+    )
+
+    alpha   = warped[:, :, 3:4].astype(np.float32) / 255.0
+    img_bgr = cv2.cvtColor(warped[:, :, :3], cv2.COLOR_RGB2BGR).astype(np.float32)
+    result  = frame.astype(np.float32) * (1.0 - alpha) + img_bgr * alpha
+    return result.astype(np.uint8)
+
+
 # ─────────────────────────────── Main ────────────────────────────────────────
 
 def main():
@@ -279,8 +350,10 @@ def main():
     print(f"[INFO] 원본 K:\n{K}")
     print(f"[INFO] 보정 후 new_K:\n{new_K}")
 
-    # ── 2. GIF 프레임 로드 ────────────────────────────────────────────────────
+    # ── 2. GIF 및 이글루 이미지 로드 ─────────────────────────────────────────
     gif_frames, gif_durations = load_gif_frames(GIF_PATH)
+    igloo_rgba = load_image_rgba(IGLOO_PATH)
+    print(f"[INFO] 이글루 이미지: {igloo_rgba.shape[1]}×{igloo_rgba.shape[0]}")
 
     # ── 3. 동영상 처리 ────────────────────────────────────────────────────────
     cap = cv2.VideoCapture(VIDEO_PATH)
@@ -350,6 +423,16 @@ def main():
             else:
                 pose_age += 1
 
+        # ── 이글루 배경 벽 (핑구보다 먼저 그려야 배경 역할) ──
+        if pose_age <= MAX_POSE_AGE:
+            frame = overlay_wall(
+                frame, igloo_rgba, new_K,
+                rvec_last, tvec_last,
+                x0=IGLOO_X0, x1=IGLOO_X1,
+                y=IGLOO_Y, height=IGLOO_H,
+            )
+
+        # ── GIF 오버레이 ──
         if pose_age <= MAX_POSE_AGE:
             video_ms = frame_idx * 1000.0 / fps
             gif_idx  = gif_frame_at(gif_durations, video_ms)
