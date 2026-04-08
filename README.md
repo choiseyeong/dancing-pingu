@@ -1,6 +1,10 @@
 # Dancing Pingu 🐧
 
-체스판 위에서 춤추는 Pingu AR 프로그램입니다. 카메라 캘리브레이션과 평면 호모그래피를 이용해 체스판 위 고정된 위치에 침추는 핑구와 핑구의 이글루가 실제로 놓여 있는 것처럼 오버레이합니다!
+![Image](https://github.com/user-attachments/assets/d5ee0e08-410a-4f4d-ac33-9317c8a1ce97)
+
+> 체스판 위에서 춤추는 Pingu AR 프로그램입니다.</br>
+카메라 캘리브레이션과 평면 호모그래피를 이용해 체스판 위 고정된 위치에</br>
+춤추는 핑구와 핑구의 이글루가 실제로 놓여 있는 것처럼 오버레이합니다!
 
 ---
 
@@ -15,7 +19,12 @@
 
 ## 2. 데모
 
+### ▼ Original Video (광각 촬영)
+<img src="https://github.com/user-attachments/assets/6b53feb2-6d98-49cf-9775-0767fb307235" width="700"/>
 
+
+### ▼ Result Video
+<img src="https://github.com/user-attachments/assets/5045b022-4d56-4691-9e15-1cd6caa13a6e" width="700"/>
 
 
 
@@ -47,8 +56,11 @@ python dancing_pingu.py
 
 ## 5. 기술 스택
 
-- Python, OpenCV, NumPy, Pillow
+- Python >= 3.7
+- OpenCV >= 4.0
+- NumPy >= 1.17
+- Pillow >= 6.0
 
 ## 6. 사용 이미지 출처
-* Pingu gif: https://giphy.com/stickers/pingu-dance-happy-shuffle-jFPYTzMfr7eoBwKakU
-* Igloo background: https://pingu.fandom.com/wiki/Pingi%27s_Igloo
+* pingu.gif: https://giphy.com/stickers/pingu-dance-happy-shuffle-jFPYTzMfr7eoBwKakU
+* igloo.png: https://pingu.fandom.com/wiki/Pingi%27s_Igloo
